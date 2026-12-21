@@ -1,5 +1,11 @@
 # vhotseat
 
+> **Windows port:** this tree is a Windows port of
+> [wandermyz/vhotseat](https://github.com/wandermyz/vhotseat) (MIT).
+> See [README-WINDOWS.md](README-WINDOWS.md) for the Japanese quickstart
+> and `config.example.windows.yaml` for a Strata + ComfyUI sample config.
+> Linux behavior is unchanged.
+
 [![CI](https://github.com/wandermyz/vhotseat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wandermyz/vhotseat/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wandermyz/vhotseat?sort=semver)](https://github.com/wandermyz/vhotseat/releases/latest)
 

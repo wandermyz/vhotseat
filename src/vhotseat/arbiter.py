@@ -358,7 +358,9 @@ class Arbiter:
                 util.log(f"could not run {command[0]}: {e}")
                 return 1
             # Pass termination on, so the lock is never released under a running render.
-            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+                if sig is None:
+                    continue  # Windows has no SIGHUP
                 signal.signal(sig, lambda signum, _frame: proc.send_signal(signum))
             code = proc.wait()
             self.events.record("hold-end", mode=name, exit=code)

@@ -1,6 +1,6 @@
 [project]
 name = "vhotseat"
-version = "0.1.0"
+version = "0.1.0+win.1"
 description = "Take turns on one GPU: hand it between a local LLM (e.g. Strata, driven by an agent like pi), ComfyUI and any other workload, never interrupting running work."
 requires-python = ">=3.10"
 dynamic = ["readme"]
@@ -12,6 +12,7 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: POSIX :: Linux",
+    "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",

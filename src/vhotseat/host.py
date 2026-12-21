@@ -1,8 +1,14 @@
 """Service backends: start, check and restart the process behind a workload,
 and read its memory. Plus the machine's RAM."""
 
+import os
+import shlex
 import subprocess
+import sys
+import time
 from pathlib import Path
+
+from . import win32
 
 from .errors import SwitchError
 
@@ -73,17 +79,171 @@ class NoService:
         return dict(NO_MEMORY)
 
 
-def service(kind: str | None, unit: str | None):
+class Command:
+    """A workload started from a configured command line — the Windows service
+    backend (also usable on Linux). Config:
+
+        service:
+          command: ["C:\\ComfyUI\\python_embeded\\python.exe", "main.py"]  # or one string
+          cwd: C:\\ComfyUI          # optional working directory
+          process: main.py           # optional: substring identifying its processes
+                                     # (defaults to the vram: {process:} selector)
+
+    vhotseat remembers the pid it started in <state>/<name>.pid. is_active,
+    memory and restart work off the process list: the remembered pid if it's
+    alive, else any process whose command line contains `process` (so a
+    workload started by hand is still found and can be restarted). Restart
+    terminates the whole process tree, then starts the command again."""
+
+    def __init__(self, spec: dict, *, name: str = "workload", process: str | None = None,
+                 state_dir: Path | None = None):
+        command = spec["command"]
+        self.command = shlex.split(command, posix=(sys.platform != "win32")) if isinstance(command, str) else list(command)
+        self.cwd = str(Path(spec["cwd"]).expanduser()) if spec.get("cwd") else None
+        self.process = spec.get("process") or process
+        self.name = name
+        self.unit = f"{name} (command)"  # shown where a systemd unit would be
+        self._pidfile = (state_dir / f"{name}.pid") if state_dir else None
+
+    def _remembered_pid(self) -> int | None:
+        try:
+            pid = int(self._pidfile.read_text()) if self._pidfile else None
+        except (OSError, ValueError):
+            return None
+        alive = win32.pid_alive(pid) if sys.platform == "win32" else _posix_alive(pid)
+        return pid if alive else None
+
+    def pids(self) -> list[int]:
+        """The workload's root pids: the remembered one, else command-line matches."""
+        if pid := self._remembered_pid():
+            return [pid]
+        if not self.process:
+            return []
+        if sys.platform == "win32":
+            return [pid for pid, _ppid, exe in win32.processes()
+                    if self.process in exe or self.process in win32.command_line(pid)]
+        return [pid for pid in _posix_pids() if self.process in _posix_cmdline(pid)]
+
+    def is_active(self) -> bool:
+        return bool(self.pids())
+
+    def start(self) -> None:
+        kwargs = {"cwd": self.cwd, "stdin": subprocess.DEVNULL,
+                  "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if sys.platform == "win32":
+            kwargs["creationflags"] = win32.creation_flags()
+        else:
+            kwargs["start_new_session"] = True
+        try:
+            proc = subprocess.Popen(self.command, **kwargs)
+        except OSError as e:
+            raise SwitchError(f"could not start {self.command[0]}: {e}") from e
+        if self._pidfile:
+            self._pidfile.parent.mkdir(parents=True, exist_ok=True)
+            self._pidfile.write_text(str(proc.pid))
+
+    def restart(self) -> None:
+        for pid in self.pids():
+            if sys.platform == "win32":
+                win32.terminate_tree(pid)
+            else:
+                _posix_terminate_tree(pid)
+        deadline = time.monotonic() + 30
+        while self.pids() and time.monotonic() < deadline:
+            time.sleep(0.2)
+        if self._pidfile:
+            self._pidfile.unlink(missing_ok=True)
+        self.start()
+
+    def memory(self) -> dict:
+        out = dict(NO_MEMORY)
+        pids = self.pids()
+        if not pids:
+            return out
+        tree = [pid for root in pids for pid in [root, *(
+            win32.descendants(root) if sys.platform == "win32" else _posix_descendants(root))]]
+        total = 0
+        for pid in tree:
+            mib = win32.process_memory_mib(pid) if sys.platform == "win32" else _posix_memory_mib(pid)
+            if mib is not None:
+                total += mib
+        out["ram_mib"] = total
+        return out
+
+
+def _posix_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:  # a zombie child of this process still answers kill(pid, 0)
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
+
+
+def _posix_pids() -> list[int]:
+    return [int(n) for n in os.listdir("/proc") if n.isdigit()] if os.path.isdir("/proc") else []
+
+
+def _posix_cmdline(pid: int) -> str:
+    try:
+        return Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        return ""
+
+
+def _posix_descendants(pid: int) -> list[int]:
+    children: dict[int, list[int]] = {}
+    for child in _posix_pids():
+        try:
+            stat = Path(f"/proc/{child}/stat").read_text()
+            children.setdefault(int(stat.rsplit(")", 1)[1].split()[1]), []).append(child)
+        except (OSError, ValueError, IndexError):
+            pass
+    out, stack = [], [pid]
+    while stack:
+        for child in children.get(stack.pop(), []):
+            out.append(child)
+            stack.append(child)
+    return out[::-1]
+
+
+def _posix_terminate_tree(pid: int) -> None:
+    import signal
+    for target in [*_posix_descendants(pid), pid]:
+        try:
+            os.kill(target, signal.SIGTERM)
+        except OSError:
+            pass
+
+
+def _posix_memory_mib(pid: int) -> int | None:
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) // 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
+
+
+def service(kind: str | None, unit=None, *, name: str = "workload",
+            process: str | None = None, state_dir: Path | None = None):
     if kind == "systemd-user":
         return Systemd(unit, user=True)
     if kind == "systemd":
         return Systemd(unit, user=False)
+    if kind == "command":
+        return Command(unit, name=name, process=process, state_dir=state_dir)
     return NoService()
 
 
 def machine_ram() -> dict:
     """Machine RAM and swap (MiB) from /proc/meminfo. `available_mib` counts page
     cache the kernel can drop, so it's what a new process can actually get."""
+    if sys.platform == "win32":
+        return win32.machine_ram()
     out = {"total_mib": None, "available_mib": None, "swap_total_mib": None, "swap_used_mib": None}
     try:
         info = {k: int(v.split()[0]) // 1024 for k, v in

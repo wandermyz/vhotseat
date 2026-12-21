@@ -6,11 +6,13 @@ Validated when loaded: a mistake is reported with its key path, and nothing runs
 """
 
 import os
+import sys
 from pathlib import Path
 
 from .drivers.base import Context, Workload
 from .drivers.comfyui import ComfyUI
 from .drivers.http import HttpWorkload
+from . import win32
 from .host import service
 
 
@@ -21,17 +23,25 @@ class ConfigError(Exception):
 def default_path(env=os.environ) -> Path:
     if p := env.get("VHOTSEAT_CONFIG"):
         return Path(p).expanduser()
-    return Path(env.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "vhotseat" / "config.yaml"
+    if env.get("XDG_CONFIG_HOME"):
+        return Path(env["XDG_CONFIG_HOME"]) / "vhotseat" / "config.yaml"
+    if sys.platform == "win32":
+        return win32.default_config_path(env)  # %APPDATA%\vhotseat\config.yaml
+    return Path.home() / ".config" / "vhotseat" / "config.yaml"
 
 
 def state_dir(env=os.environ) -> Path:
-    return Path(env.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "vhotseat"
+    if env.get("XDG_STATE_HOME"):
+        return Path(env["XDG_STATE_HOME"]) / "vhotseat"
+    if sys.platform == "win32":
+        return win32.default_state_dir(env)  # %LOCALAPPDATA%\vhotseat
+    return Path.home() / ".local/state" / "vhotseat"
 
 
 # --- validation ----------------------------------------------------------------
 
 GATE_KINDS = ("hook", "plugin", "proxy", "hold")
-SERVICE_KINDS = ("systemd-user", "systemd")
+SERVICE_KINDS = ("systemd-user", "systemd", "command")
 COMMON = {"driver", "label", "url", "service", "vram", "idle_vram_mib", "gate", "admission",
           "allow_restart", "restart_timeout_s"}
 GATE_KEYS = {"kind", "timeout", "config", "custom_nodes", "status"}
@@ -122,14 +132,29 @@ def validate(raw) -> dict:
                f"{where}.url", "expected an http:// URL")
         svc = w.get("service")
         if svc is not None:
-            _check(isinstance(svc, dict) and len(svc) == 1 and next(iter(svc)) in SERVICE_KINDS,
-                   f"{where}.service", "expected {systemd-user: UNIT} or {systemd: UNIT}")
+            _check(isinstance(svc, dict) and svc, f"{where}.service",
+                   "expected {systemd-user: UNIT}, {systemd: UNIT} or {command: [...]}")
+            if "command" in svc:
+                unknown = set(svc) - {"command", "cwd", "process"}
+                _check(not unknown, f"{where}.service",
+                       f"unknown key(s) for a command service: {', '.join(sorted(unknown))}")
+                cmd = svc["command"]
+                _check((isinstance(cmd, str) and cmd) or
+                       (isinstance(cmd, list) and cmd and all(isinstance(x, str) and x for x in cmd)),
+                       f"{where}.service.command", "expected a command string or a list of arguments")
+                for k in ("cwd", "process"):
+                    _check(k not in svc or isinstance(svc[k], str), f"{where}.service.{k}",
+                           "expected text")
+            else:
+                _check(len(svc) == 1 and next(iter(svc)) in SERVICE_KINDS,
+                       f"{where}.service", "expected {systemd-user: UNIT} or {systemd: UNIT}")
         vram = w.get("vram")
         if vram is not None:
             _check(isinstance(vram, dict) and len(vram) == 1 and next(iter(vram)) in ("unit", "process"),
                    f"{where}.vram", "expected {unit: NAME.service} or {process: SUBSTRING}")
-        _check(vram is not None or svc is not None, f"{where}.vram",
-               "needed when there's no service: how to find its processes on the GPU")
+        _check(vram is not None or (svc is not None and "command" not in svc), f"{where}.vram",
+               "needed with no service or a command service: how to find its processes "
+               "on the GPU, e.g. {process: main.py}")
         _int(w, "idle_vram_mib", where)
         _int(w, "restart_timeout_s", where, 1)
         _check(isinstance(w.get("allow_restart", False), bool), f"{where}.allow_restart", "expected true or false")
@@ -206,11 +231,17 @@ def load(path: Path) -> dict:
 # --- building -------------------------------------------------------------------
 
 
-def workloads(cfg: dict, ctx: Context) -> list[Workload]:
+def workloads(cfg: dict, ctx: Context, state: Path | None = None) -> list[Workload]:
     out = []
     for name, w in cfg["workloads"].items():
-        svc_kind, unit = next(iter(w["service"].items())) if w.get("service") else (None, None)
-        svc = service(svc_kind, unit)
+        svc_spec = w.get("service") or {}
+        if "command" in svc_spec:
+            process = (w.get("vram") or {}).get("process")
+            svc = service("command", svc_spec, name=name, process=process,
+                          state_dir=state or state_dir())
+        else:
+            svc_kind, unit = next(iter(svc_spec.items())) if svc_spec else (None, None)
+            svc = service(svc_kind, unit)
         if w.get("vram"):
             selector = next(iter(w["vram"].items()))
         else:

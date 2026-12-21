@@ -20,6 +20,8 @@ breaking ComfyUI.
 
 Env:
   VHOTSEAT_BIN            default: vhotseat on PATH, else ~/.local/bin/vhotseat
+                          (Windows: %LOCALAPPDATA%\Programs\Python\...\Scripts\vhotseat.exe
+                          is found via PATH; set VHOTSEAT_BIN if it isn't)
   VHOTSEAT_GUARD_WAIT_S   how long to wait for running work elsewhere to finish (default 300)
   VHOTSEAT_GUARD          set to 0 to disable
 """
@@ -29,6 +31,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 
 log = logging.getLogger("vhotseat_guard")
 
@@ -36,9 +39,9 @@ NODE_CLASS_MAPPINGS: dict = {}  # no nodes; ComfyUI requires the attribute to lo
 NODE_DISPLAY_NAME_MAPPINGS: dict = {}
 
 WAIT_S = int(os.environ.get("VHOTSEAT_GUARD_WAIT_S", "300"))
-BIN = os.environ.get("VHOTSEAT_BIN") or shutil.which("vhotseat") or os.path.expanduser(
-    "~/.local/bin/vhotseat"
-)
+BIN = (os.environ.get("VHOTSEAT_BIN") or shutil.which("vhotseat")
+       or shutil.which("vhotseat.exe")
+       or os.path.expanduser("~/.local/bin/vhotseat"))
 MARKER = "_vhotseat_guard"
 
 
@@ -49,9 +52,10 @@ class GpuBusy(RuntimeError):
 def take_gpu() -> None:
     """Switch the GPU to ComfyUI, or raise GpuBusy with vhotseat's reason."""
     try:
+        kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
         r = subprocess.run(
             [BIN, "switch", "comfy", "--wait", str(WAIT_S)],
-            capture_output=True, text=True, timeout=WAIT_S + 120,
+            capture_output=True, text=True, timeout=WAIT_S + 120, **kwargs,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise GpuBusy(f"vhotseat switch comfy could not run: {e}") from e

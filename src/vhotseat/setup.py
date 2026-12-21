@@ -24,7 +24,10 @@ def migrate_state(new: Path, env=os.environ) -> None:
         return
     # Moved as a whole (lock file included, so a holder's open lock stays the lock).
     shutil.move(str(old), str(new))
-    old.symlink_to(new.name)
+    try:
+        old.symlink_to(new.name)
+    except OSError:
+        pass  # Windows without Developer Mode: the move alone is enough
 
 
 def build(cfg: dict, *, env=os.environ, gpu=None, machine_ram=None, **arbiter_args) -> Arbiter:
@@ -38,7 +41,7 @@ def build(cfg: dict, *, env=os.environ, gpu=None, machine_ram=None, **arbiter_ar
         seed_events=state / "events.jsonl")
     arbiter = None
     ctx = Context(gpu=lambda: arbiter.snapshot())
-    workloads = cfgmod.workloads(cfg, ctx)
+    workloads = cfgmod.workloads(cfg, ctx, state=state)
     arbiter = Arbiter(
         workloads, gpu or open_backend(g.get("backend", "auto"), index),
         # GPU 0 keeps gpu-workload's lock name, so a rollback to gpu-workload

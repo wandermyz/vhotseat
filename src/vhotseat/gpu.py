@@ -7,7 +7,10 @@ runs in) or by a substring of its command line; the rest is "other".
 
 import ctypes
 import subprocess
+import sys
 from pathlib import Path
+
+from . import win32
 
 
 class GpuError(Exception):
@@ -15,7 +18,11 @@ class GpuError(Exception):
 
 
 def read_proc(pid: int) -> tuple[str, str]:
-    """(cgroup path, command line) of a process, empty strings if it's gone."""
+    """(cgroup path, command line) of a process, empty strings if it's gone.
+    On Windows there is no cgroup; the command line comes from the process
+    itself, so workloads are matched by {process: SUBSTRING} there."""
+    if sys.platform == "win32":
+        return "", win32.command_line(pid)
     try:
         cgroup = Path(f"/proc/{pid}/cgroup").read_text().split("::", 1)[-1].strip()
     except OSError:
@@ -34,6 +41,11 @@ def attribute(total: int, free: int, procs: list[tuple[int, int | None, str]],
     selectors: workload -> ("unit", "comfyui.service") or ("process", "ComfyUI/main.py").
     procs: (pid, MiB or None if the driver can't say, name nvidia-smi reports)."""
     out = {"total_mib": total, "free_mib": free, **{f"{n}_mib": 0 for n in selectors}, "other_mib": 0}
+    if sys.platform == "win32" and any(mib is None for _pid, mib, _name in procs):
+        # WDDM: NVML/nvidia-smi can't say per-process VRAM. The GPU Process
+        # Memory performance counters can (what Task Manager shows).
+        pdh = win32.gpu_process_vram_mib()
+        procs = [(pid, pdh.get(pid) if mib is None else mib, name) for pid, mib, name in procs]
     for pid, mib, name in procs:
         if mib is None:
             continue
@@ -119,10 +131,18 @@ class Nvml:
     name = "nvml"
 
     def __init__(self, index: int = 0):
-        try:
-            self.lib = ctypes.CDLL("libnvidia-ml.so.1")
-        except OSError as e:
-            raise GpuError(f"NVML not available: {e}") from None
+        names = ("nvml.dll", r"C:\Windows\System32\nvml.dll",
+                 r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll") \
+            if sys.platform == "win32" else ("libnvidia-ml.so.1",)
+        self.lib = None
+        for name in names:
+            try:
+                self.lib = ctypes.CDLL(name)
+                break
+            except OSError as e:
+                last = e
+        if self.lib is None:
+            raise GpuError(f"NVML not available: {last}") from None
         self._check(self.lib.nvmlInit_v2(), "nvmlInit")
         self.handle = ctypes.c_void_p()
         self._check(self.lib.nvmlDeviceGetHandleByIndex_v2(index, ctypes.byref(self.handle)),
