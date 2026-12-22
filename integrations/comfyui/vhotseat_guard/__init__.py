@@ -32,6 +32,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 log = logging.getLogger("vhotseat_guard")
 
@@ -39,7 +40,9 @@ NODE_CLASS_MAPPINGS: dict = {}  # no nodes; ComfyUI requires the attribute to lo
 NODE_DISPLAY_NAME_MAPPINGS: dict = {}
 
 WAIT_S = int(os.environ.get("VHOTSEAT_GUARD_WAIT_S", "300"))
-BIN = (os.environ.get("VHOTSEAT_BIN") or shutil.which("vhotseat")
+_bin_file = Path(__file__).with_name("vhotseat-bin.txt")
+_local_bin = _bin_file.read_text(encoding="utf-8").strip() if _bin_file.is_file() else ""
+BIN = (os.environ.get("VHOTSEAT_BIN") or _local_bin or shutil.which("vhotseat")
        or shutil.which("vhotseat.exe")
        or os.path.expanduser("~/.local/bin/vhotseat"))
 MARKER = "_vhotseat_guard"

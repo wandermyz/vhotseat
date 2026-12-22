@@ -111,6 +111,12 @@ class Command:
         except (OSError, ValueError):
             return None
         alive = win32.pid_alive(pid) if sys.platform == "win32" else _posix_alive(pid)
+        if alive and sys.platform == "win32":
+            cmd = win32.command_line(pid)
+            # A recycled PID must never be treated as our workload.
+            wrapper = self.command[-1] if self.command and str(self.command[-1]).lower().endswith((".cmd", ".bat")) else None
+            if not cmd or not ((self.process and self.process in cmd) or (wrapper and wrapper in cmd)):
+                return None
         return pid if alive else None
 
     def pids(self) -> list[int]:
@@ -120,8 +126,15 @@ class Command:
         if not self.process:
             return []
         if sys.platform == "win32":
-            return [pid for pid, _ppid, exe in win32.processes()
-                    if self.process in exe or self.process in win32.command_line(pid)]
+            processes = list(win32.processes())
+            parents = {pid: ppid for pid, ppid, _exe in processes}
+            excluded = set()
+            current = os.getpid()
+            while current and current not in excluded:
+                excluded.add(current)
+                current = parents.get(current, 0)
+            return [pid for pid, _ppid, exe in processes if pid not in excluded
+                    and (self.process in exe or self.process in win32.command_line(pid))]
         return [pid for pid in _posix_pids() if self.process in _posix_cmdline(pid)]
 
     def is_active(self) -> bool:

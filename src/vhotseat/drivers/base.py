@@ -98,7 +98,7 @@ class Workload:
 
     # --- actions ---
 
-    def ensure_running(self, timeout: float = 60.0) -> None:
+    def ensure_running(self, timeout: float = 180.0) -> None:
         """Start its service if it's stopped, and wait until its API answers."""
         if not self.service_active():
             util.log(f"starting {self.service.unit}")

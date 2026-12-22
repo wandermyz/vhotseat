@@ -41,11 +41,18 @@ def attribute(total: int, free: int, procs: list[tuple[int, int | None, str]],
     selectors: workload -> ("unit", "comfyui.service") or ("process", "ComfyUI/main.py").
     procs: (pid, MiB or None if the driver can't say, name nvidia-smi reports)."""
     out = {"total_mib": total, "free_mib": free, **{f"{n}_mib": 0 for n in selectors}, "other_mib": 0}
-    if sys.platform == "win32" and any(mib is None for _pid, mib, _name in procs):
-        # WDDM: NVML/nvidia-smi can't say per-process VRAM. The GPU Process
-        # Memory performance counters can (what Task Manager shows).
+    if sys.platform == "win32":
+        # WDDM can omit processes entirely from NVML's compute list.
+        # Include PDH-only processes matching a configured workload.
         pdh = win32.gpu_process_vram_mib()
         procs = [(pid, pdh.get(pid) if mib is None else mib, name) for pid, mib, name in procs]
+        seen = {pid for pid, _mib, _name in procs}
+        process_selectors = [sel[1] for sel in selectors.values() if sel and sel[0] == "process"]
+        for pid, mib in pdh.items():
+            if pid not in seen and process_selectors:
+                _cgroup, cmd = procinfo(pid)
+                if any(selector in cmd for selector in process_selectors):
+                    procs.append((pid, mib, ""))
     for pid, mib, name in procs:
         if mib is None:
             continue
