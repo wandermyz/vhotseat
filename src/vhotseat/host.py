@@ -119,8 +119,8 @@ class Command:
                 return None
         return pid if alive else None
 
-    def pids(self) -> list[int]:
-        """The workload's root pids: the remembered one, else command-line matches."""
+    def pids(self, *, include_ancestors: bool = False) -> list[int]:
+        """Find workload processes. Ancestors are excluded from termination targets."""
         if pid := self._remembered_pid():
             return [pid]
         if not self.process:
@@ -132,13 +132,15 @@ class Command:
             current = os.getpid()
             while current and current not in excluded:
                 excluded.add(current)
-                current = parents.get(current, 0)
+                current = parents.get(current, 0) if not include_ancestors else 0
             return [pid for pid, _ppid, exe in processes if pid not in excluded
                     and (self.process in exe or self.process in win32.command_line(pid))]
         return [pid for pid in _posix_pids() if self.process in _posix_cmdline(pid)]
 
     def is_active(self) -> bool:
-        return bool(self.pids())
+        # A guard launched by the workload is its descendant. It must see
+        # its parent when checking activity, while stop/restart exclude it.
+        return bool(self.pids(include_ancestors=True))
 
     def start(self) -> None:
         kwargs = {"cwd": self.cwd, "stdin": subprocess.DEVNULL,
@@ -154,6 +156,25 @@ class Command:
         if self._pidfile:
             self._pidfile.parent.mkdir(parents=True, exist_ok=True)
             self._pidfile.write_text(str(proc.pid))
+
+    def stop(self) -> None:
+        """Stop the managed command and its descendants after workloads have drained."""
+        pids = self.pids()
+        if sys.platform == "win32":
+            children = {child for pid in pids for child in win32.descendants(pid)}
+            for pid in pids:
+                if pid not in children:
+                    win32.terminate_tree(pid)
+        else:
+            for pid in pids:
+                _posix_terminate_tree(pid)
+        deadline = time.monotonic() + 30
+        while self.pids() and time.monotonic() < deadline:
+            time.sleep(0.2)
+        if self.pids():
+            raise SwitchError(f"{self.name} processes did not stop")
+        if self._pidfile:
+            self._pidfile.unlink(missing_ok=True)
 
     def restart(self) -> None:
         for pid in self.pids():

@@ -186,6 +186,15 @@ class Arbiter:
         done = self._make_room(x, wait, self.release_timeout_s, ensure=True, admit=not resident)
         self.lock.bump()
         if x is None:
+            # Windows command services can have visible console parents.
+            # Once releases have completed, stop their process trees as well.
+            if name == NONE and os.name == "nt":
+                for y in others:
+                    if isinstance(y.service, host.Command) and y.service.is_active():
+                        if reason := y.busy():
+                            raise Busy(reason)
+                        y.service.stop()
+                        done.append(f"stopped {y.label}")
             return done
         x.ensure_running()
         loads = load and x.can_load()
