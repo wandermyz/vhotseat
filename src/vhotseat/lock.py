@@ -38,7 +38,7 @@ class Held:
 
     def mark(self, holder: str) -> None:
         if self._note_path is not None:
-            self._note_path.write_text(holder)
+            self._note_path.write_text(holder, encoding="utf-8")
             return
         self._f.seek(0)
         self._f.truncate()
@@ -67,7 +67,7 @@ class GpuLock:
         lock while it's unchanged: one small file read per request, no nvidia-smi,
         no HTTP. Any switch, hold or gate that makes room bumps it."""
         try:
-            return int(self.generation_path.read_text() or 0)
+            return int(self.generation_path.read_text(encoding="utf-8") or 0)
         except (OSError, ValueError):
             return 0
 
@@ -75,7 +75,7 @@ class GpuLock:
         """Called with the lock held, after the GPU changed hands (or might have)."""
         n = self.generation() + 1
         tmp = self.generation_path.with_suffix(".tmp")
-        tmp.write_text(str(n))
+        tmp.write_text(str(n), encoding="utf-8")
         tmp.replace(self.generation_path)
         return n
 
@@ -85,7 +85,7 @@ class GpuLock:
         lock isn't touched."""
         path = self.path.with_suffix(".holder") if sys.platform == "win32" else self.path
         try:
-            return path.read_text().strip()
+            return path.read_text(encoding="utf-8").strip()
         except OSError:
             return ""
 

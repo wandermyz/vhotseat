@@ -24,7 +24,7 @@ def read_proc(pid: int) -> tuple[str, str]:
     if sys.platform == "win32":
         return "", win32.command_line(pid)
     try:
-        cgroup = Path(f"/proc/{pid}/cgroup").read_text().split("::", 1)[-1].strip()
+        cgroup = Path(f"/proc/{pid}/cgroup").read_text(encoding="utf-8").split("::", 1)[-1].strip()
     except OSError:
         cgroup = ""
     try:
@@ -35,7 +35,8 @@ def read_proc(pid: int) -> tuple[str, str]:
 
 
 def attribute(total: int, free: int, procs: list[tuple[int, int | None, str]],
-              selectors: dict[str, tuple[str, str] | None], procinfo=read_proc) -> dict:
+              selectors: dict[str, tuple[str, str] | None], procinfo=read_proc,
+              pdh: dict | None = None) -> dict:
     """Snapshot keyed "<workload>_mib", plus total_mib, free_mib, other_mib.
 
     selectors: workload -> ("unit", "comfyui.service") or ("process", "ComfyUI/main.py").
@@ -44,7 +45,8 @@ def attribute(total: int, free: int, procs: list[tuple[int, int | None, str]],
     if sys.platform == "win32":
         # WDDM can omit processes entirely from NVML's compute list.
         # Include PDH-only processes matching a configured workload.
-        pdh = win32.gpu_process_vram_mib()
+        if pdh is None:
+            pdh = win32.gpu_process_vram_mib()
         procs = [(pid, pdh.get(pid) if mib is None else mib, name) for pid, mib, name in procs]
         seen = {pid for pid, _mib, _name in procs}
         process_selectors = [sel[1] for sel in selectors.values() if sel and sel[0] == "process"]

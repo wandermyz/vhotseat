@@ -118,7 +118,7 @@ def _pipe_reader() -> str | None:
                 with open(f"/proc/{pid}/fdinfo/{fd}") as f:
                     flags = next(int(line.split()[1], 8) for line in f if line.startswith("flags:"))
                 if flags & os.O_ACCMODE == os.O_RDONLY:
-                    return Path(f"/proc/{pid}/comm").read_text().strip()
+                    return Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip()
         except (OSError, StopIteration, ValueError):
             continue
     return None
@@ -623,7 +623,8 @@ def rerun_under_hold(name: str, wait: float, argv: list[str]) -> int:
     me = [sys.executable, "-m", "vhotseat.kit.comfy_render"]
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(
         filter(None, [str(Path(__file__).resolve().parents[2]), os.environ.get("PYTHONPATH")]))}
-    return subprocess.call([vhotseat, "hold", name, "--wait", str(wait), "--", *me, *argv], env=env)
+    cmd = [sys.executable, vhotseat] if vhotseat.endswith(".py") else [vhotseat]
+    return subprocess.call([*cmd, "hold", name, "--wait", str(wait), "--", *me, *argv], env=env)
 
 
 if __name__ == "__main__":

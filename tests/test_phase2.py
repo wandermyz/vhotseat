@@ -74,7 +74,7 @@ def test_exercise_unknown_workload(rig, capsys):
 def _cfg(tmp_path, *, marker_in_file=True, installed="5.10.2", fixed="5.10.4"):
     src = tmp_path / "infer.py"
     src.write_text("def to(self):\n" + ("    # LOCAL PATCH (vhotseat)\n" if marker_in_file else ""))
-    (tmp_path / "pyproject.toml").write_text(f'[project]\nname = "x"\nversion = "{installed}"\n')
+    (tmp_path / "pyproject.toml").write_text(f'[project]\nname = "x"\nversion = "{installed}"\n', encoding="utf-8")
     entry = {"name": "IndexTTS unload", "file": str(src), "marker": "LOCAL PATCH (vhotseat)", "doc": "README"}
     if fixed:
         entry["fixed_upstream_in"] = {"version": fixed, "version_file": str(tmp_path / "pyproject.toml")}
@@ -103,7 +103,7 @@ def test_patch_still_applied_after_upstream_fix(tmp_path):
 
 
 def test_patches_config_is_validated():
-    raw = config.parse((ROOT / "config.example.yaml").read_text())
+    raw = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     raw["patches"] = [{"name": "x", "file": "/tmp/x"}]
     import pytest
     with pytest.raises(config.ConfigError, match=r"patches\[0\].marker"):
@@ -112,15 +112,15 @@ def test_patches_config_is_validated():
 
 def test_example_config_parses_with_every_section():
     """The live config is a copy of this: it must always validate."""
-    cfg = config.parse((ROOT / "config.example.yaml").read_text())
+    cfg = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     assert {"gpu", "workloads", "patches", "events"} <= set(cfg)
 
 
 def test_proxy_guide_config_validates():
     """docs/guides/proxy-gate.md's config block is valid: an agent copies it."""
     import yaml
-    raw = config.parse((ROOT / "config.example.yaml").read_text())
-    guide = (ROOT / "docs/guides/proxy-gate.md").read_text()
+    raw = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
+    guide = (ROOT / "docs/guides/proxy-gate.md").read_text(encoding="utf-8")
     block = guide.split("```yaml\n", 1)[1].split("```", 1)[0]
     raw["workloads"].update(yaml.safe_load(block)["workloads"])
     config.validate(raw)
@@ -138,7 +138,7 @@ def test_doctor_warns_about_unattributed_vram(rig):
 def test_proxy_gate_kind(rig):
     """gate: {kind: proxy, status: URL}: validated, and doctor checks the proxy answers."""
     import pytest
-    raw = config.parse((ROOT / "config.example.yaml").read_text())
+    raw = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     raw["workloads"]["strata"]["gate"] = {"kind": "proxy", "status": "localhost:8080"}
     with pytest.raises(config.ConfigError, match="gate.status"):
         config.validate(raw)

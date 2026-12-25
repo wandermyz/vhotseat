@@ -122,3 +122,82 @@ def test_command_service_lifecycle(tmp_path):
     finally:
         for pid in svc.pids():
             host._posix_terminate_tree(pid)
+
+
+def test_exe_adjacent_config_is_portable_home(tmp_path, monkeypatch):
+    # Main portable form: config.yaml next to the exe, state\ beside it.
+    monkeypatch.setattr(cfgmod.sys, "platform", "win32")
+    (tmp_path / "config.yaml").touch()
+    assert cfgmod.portable_home({}, exe_dir=tmp_path) == tmp_path
+    assert cfgmod.default_path({}, exe_dir=tmp_path) == tmp_path / "config.yaml"
+    assert cfgmod.state_dir({}, exe_dir=tmp_path) == tmp_path / "state"
+
+
+def test_exe_adjacent_beats_vhotseat_home(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfgmod.sys, "platform", "win32")
+    (tmp_path / "config.yaml").touch()
+    env = {"VHOTSEAT_HOME": str(tmp_path / "elsewhere")}
+    assert cfgmod.portable_home(env, exe_dir=tmp_path) == tmp_path
+    assert cfgmod.default_path(env, exe_dir=tmp_path) == tmp_path / "config.yaml"
+    assert cfgmod.state_dir(env, exe_dir=tmp_path) == tmp_path / "state"
+
+
+def test_vhotseat_home_fallback(tmp_path, monkeypatch):
+    # Auxiliary only: used when there is no config.yaml next to the exe.
+    monkeypatch.setattr(cfgmod.sys, "platform", "win32")
+    env = {"VHOTSEAT_HOME": str(tmp_path / "home")}
+    assert cfgmod.portable_home(env, exe_dir=tmp_path) == tmp_path / "home"
+    assert cfgmod.default_path(env, exe_dir=tmp_path) == tmp_path / "home" / "config.yaml"
+    assert cfgmod.state_dir(env, exe_dir=tmp_path) == tmp_path / "home" / "state"
+
+
+def test_no_adjacent_config_not_portable(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfgmod.sys, "platform", "win32")
+    env = {"APPDATA": r"C:\Users\t\AppData\Roaming", "LOCALAPPDATA": r"C:\Users\t\AppData\Local"}
+    assert cfgmod.portable_home(env, exe_dir=tmp_path) is None
+    assert "AppData" in str(cfgmod.default_path(env, exe_dir=tmp_path))
+    assert "AppData" in str(cfgmod.state_dir(env, exe_dir=tmp_path))
+
+
+def test_marker_forms_abolished(tmp_path, monkeypatch):
+    # The old vhotseat-home folder / vhotseat-portable marker no longer opt in.
+    monkeypatch.setattr(cfgmod.sys, "platform", "win32")
+    (tmp_path / "vhotseat-home").mkdir()
+    (tmp_path / "vhotseat-portable").touch()
+    assert cfgmod.portable_home({}, exe_dir=tmp_path) is None
+
+
+def test_linux_exe_adjacent_ignored(tmp_path, monkeypatch):
+    # Exe-adjacent detection is Windows-only; Linux resolution is unchanged.
+    monkeypatch.setattr(cfgmod.sys, "platform", "linux")
+    (tmp_path / "config.yaml").touch()
+    assert cfgmod.portable_home({}, exe_dir=tmp_path) is None
+    assert cfgmod.default_path({}, exe_dir=tmp_path) != tmp_path / "config.yaml"
+    assert cfgmod.state_dir({}, exe_dir=tmp_path) != tmp_path / "state"
+    assert cfgmod._exe_dir() is None
+
+
+def test_exe_dir_resolution(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfgmod.sys, "platform", "win32")
+    exe = tmp_path / "vhotseat.exe"
+    exe.touch()
+    monkeypatch.setattr(cfgmod.sys, "argv", [str(exe), "status"])
+    assert cfgmod._exe_dir() == tmp_path
+    # Bare argv[0] (found via PATH) resolves through PATH as a fallback.
+    monkeypatch.setattr(cfgmod.sys, "argv", ["vhotseat", "status"])
+    monkeypatch.setattr(cfgmod.shutil, "which", lambda name: str(exe))
+    assert cfgmod._exe_dir() == tmp_path
+    monkeypatch.setattr(cfgmod.shutil, "which", lambda name: None)
+    assert cfgmod._exe_dir() is None
+
+
+def test_explicit_overrides_beat_portable(tmp_path, monkeypatch):
+    monkeypatch.setattr(cfgmod.sys, "platform", "win32")
+    (tmp_path / "config.yaml").touch()
+    env = {"VHOTSEAT_HOME": str(tmp_path / "home"),
+           "VHOTSEAT_CONFIG": "/tmp/x.yaml",
+           "XDG_STATE_HOME": "/tmp/state"}
+    assert str(cfgmod.default_path(env, exe_dir=tmp_path)) == "/tmp/x.yaml"
+    assert str(cfgmod.state_dir(env, exe_dir=tmp_path)).endswith("vhotseat")
+    env2 = {"VHOTSEAT_HOME": str(tmp_path / "home"), "XDG_CONFIG_HOME": "/tmp/cfg"}
+    assert str(cfgmod.default_path(env2, exe_dir=tmp_path)).startswith("/tmp/cfg")

@@ -2,6 +2,7 @@
 `vhotseat` CLI, GPU attribution and doctor."""
 
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -15,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def config_for(strata_url, comfy_url, **strata_extra):
-    raw = config.parse((ROOT / "config.example.yaml").read_text())
+    raw = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     raw["workloads"]["strata"]["url"] = strata_url
     raw["workloads"]["comfy"]["url"] = comfy_url
     raw["workloads"]["strata"].update(strata_extra)
@@ -38,7 +39,7 @@ def vh(tmp_path, monkeypatch):
     r.arb = host.install(setup.build(cfg, gpu=FakeGpu(strata, comfy)))
     r.strata.on_load = lambda: r.arb.gate("strata")
     r.run = lambda *argv: cli.main(list(argv), arbiter=r.arb, cfg=cfg)
-    r.events = lambda: [json.loads(x) for x in (tmp_path / "state/vhotseat/events.jsonl").read_text().splitlines()]
+    r.events = lambda: [json.loads(x) for x in (tmp_path / "state/vhotseat/events.jsonl").read_text(encoding="utf-8").splitlines()]
     yield r
     strata.close()
     comfy.close()
@@ -48,7 +49,7 @@ def vh(tmp_path, monkeypatch):
 
 
 def test_example_config_is_valid():
-    cfg = config.parse((ROOT / "config.example.yaml").read_text())
+    cfg = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     assert set(cfg["workloads"]) == {"strata", "comfy"}
 
 
@@ -65,7 +66,7 @@ def test_example_config_is_valid():
     (lambda c: c["workloads"].update(none=c["workloads"].pop("comfy")), "workloads.none"),
 ])
 def test_config_errors_name_the_key(edit, where):
-    raw = config.parse((ROOT / "config.example.yaml").read_text())
+    raw = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     edit(raw)
     with pytest.raises(config.ConfigError, match=where.replace("(", r"\(").replace(")", r"\)")):
         config.validate(raw)
@@ -79,10 +80,10 @@ def test_bad_yaml():
 def test_state_moves_from_gpu_workload(tmp_path):
     old = tmp_path / "gpu-workload"
     old.mkdir()
-    (old / "events.jsonl").write_text('{"event": "x"}\n')
-    (old / "switch.lock").write_text("")
+    (old / "events.jsonl").write_text('{"event": "x"}\n', encoding="utf-8")
+    (old / "switch.lock").write_text("", encoding="utf-8")
     setup.migrate_state(tmp_path / "vhotseat")
-    assert (tmp_path / "vhotseat/events.jsonl").read_text() == '{"event": "x"}\n'
+    assert (tmp_path / "vhotseat/events.jsonl").read_text(encoding="utf-8") == '{"event": "x"}\n'
     assert old.is_symlink() and (old / "events.jsonl").exists()
     assert (tmp_path / "vhotseat/switch.lock").exists()
 
@@ -220,7 +221,7 @@ def test_gate_cli(vh):
 
 def test_broken_config_refuses_gates(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("VHOTSEAT_CONFIG", str(tmp_path / "c.yaml"))
-    (tmp_path / "c.yaml").write_text("workloads: {}\n")
+    (tmp_path / "c.yaml").write_text("workloads: {}\n", encoding="utf-8")
     assert cli.main(["gate", "strata"]) == 1
     assert cli.main(["status"]) == 2
     assert "expected at least one workload" in capsys.readouterr().err
@@ -236,7 +237,7 @@ def test_attribution_by_unit_and_process():
             3: ("/init.scope", "/usr/lib/xorg/Xorg"), 4: ("", "")}
     snap = gpu.attribute(16303, 1000, procs,
                          {"comfy": ("unit", "comfyui.service"), "strata": ("process", "serve/server.py")},
-                         procinfo=lambda pid: info[pid])
+                         procinfo=lambda pid: info[pid], pdh={})
     assert snap == {"total_mib": 16303, "free_mib": 1000, "comfy_mib": 7000, "strata_mib": 14000, "other_mib": 300}
 
 
@@ -249,6 +250,10 @@ def test_nvml_matches_nvidia_smi():
     t1, _, p1 = nvml.read()
     t2, _, p2 = gpu.NvidiaSmi().read()
     assert t1 == t2
+    if sys.platform == "win32":
+        # WDDM: nvidia-smi compute-apps is often empty while NVML lists
+        # processes; PDH is the per-process source there.
+        pytest.skip("WDDM: nvidia-smi compute-apps does not match NVML")
     assert {p for p, _, _ in p1} == {p for p, _, _ in p2}
 
 
@@ -259,22 +264,22 @@ def test_doctor_checks_gates(vh, tmp_path):
     strata_cfg = tmp_path / "strata.json"
     missing = str(tmp_path / "bin/vhotseat")
     strata_cfg.write_text(json.dumps({"before_load": [missing, "gate", "strata"], "before_load_strict": True,
-                                      "before_load_timeout_s": 90}))
+                                      "before_load_timeout_s": 90}), encoding="utf-8")
     nodes = tmp_path / "custom_nodes"
     (nodes / "vhotseat_guard").mkdir(parents=True)
-    (nodes / "vhotseat_guard/__init__.py").write_text("")
+    (nodes / "vhotseat_guard/__init__.py").write_text("", encoding="utf-8")
     vh.arb.workloads["strata"].gate["config"] = str(strata_cfg)
     vh.arb.workloads["comfy"].gate["custom_nodes"] = str(nodes)
     results = {c: (s, d) for s, c, d in doctor.checks(vh.arb, vh.cfg)}
     assert results["comfy: gate"][0] == "ok"
     assert results["strata: gate"] == ("fail", f"before_load runs {missing}, which isn't there")
     (tmp_path / "bin").mkdir()
-    Path(missing).write_text("#!/bin/sh\n")
+    Path(missing).write_text("#!/bin/sh\n", encoding="utf-8")
     Path(missing).chmod(0o755)
     results = {c: (s, d) for s, c, d in doctor.checks(vh.arb, vh.cfg)}
     assert results["strata: gate"][0] == "ok"
 
-    strata_cfg.write_text(json.dumps({"before_load": ["/bin/true"]}))
+    strata_cfg.write_text(json.dumps({"before_load": ["/bin/true"]}), encoding="utf-8")
     (nodes / "vhotseat_guard/__init__.py").unlink()
     found = [(s, c, d) for s, c, d in doctor.checks(vh.arb, vh.cfg) if "gate" in c]
     assert any(s == "fail" and "loads aren't guarded" in d for s, c, d in found)
@@ -311,7 +316,7 @@ def test_by_model_keeps_the_default_vram(vh):
 
 
 def test_by_model_needs_a_model_request():
-    raw = config.parse((ROOT / "config.example.yaml").read_text())
+    raw = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     del raw["workloads"]["strata"]["model"]
     with pytest.raises(config.ConfigError, match="admission.by_model: needs `model:`"):
         config.validate(raw)

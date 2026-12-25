@@ -1,11 +1,19 @@
 """config.yaml: which workloads share the GPU, and how to talk to each.
 
-Found at $VHOTSEAT_CONFIG, else $XDG_CONFIG_HOME/vhotseat/config.yaml
-(~/.config/vhotseat/config.yaml). See config.example.yaml for every key.
-Validated when loaded: a mistake is reported with its key path, and nothing runs.
+Resolution order: explicit overrides ($VHOTSEAT_CONFIG,
+$XDG_CONFIG_HOME/$XDG_STATE_HOME) first; then portable mode — on Windows,
+a config.yaml sitting next to the executable makes that folder the
+portable home (config.yaml and state\\ side by side, no environment
+variables needed), with $VHOTSEAT_HOME as a fallback; otherwise the
+legacy locations ($XDG_CONFIG_HOME/vhotseat/config.yaml,
+~/.config/vhotseat/config.yaml; on Windows
+%APPDATA%\\vhotseat\\config.yaml and %LOCALAPPDATA%\\vhotseat). See
+config.example.yaml for every key. Validated when loaded: a mistake is
+reported with its key path, and nothing runs.
 """
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -20,19 +28,65 @@ class ConfigError(Exception):
     pass
 
 
-def default_path(env=os.environ) -> Path:
+def _exe_dir() -> Path | None:
+    """Directory of the running executable, for portable detection.
+
+    Windows only; Linux path resolution is unchanged. Frozen
+    (PyInstaller-style) builds use sys.executable. Otherwise argv[0]:
+    with a path it is used as-is, bare (`vhotseat` found via PATH) it is
+    resolved through PATH as a fallback.
+    """
+    if sys.platform != "win32":
+        return None
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    argv0 = sys.argv[0] if sys.argv else ""
+    if not argv0:
+        return None
+    if "/" in argv0 or "\\" in argv0:
+        return Path(argv0).resolve().parent
+    if found := shutil.which(argv0):
+        return Path(found).resolve().parent
+    return None
+
+
+def portable_home(env=os.environ, exe_dir: Path | None = None) -> Path | None:
+    """Portable mode: config and state live in one folder, no env vars.
+
+    Main form (Windows only): a config.yaml next to the executable makes
+    the executable's own folder the portable home — config.yaml and
+    state\\ sit directly in it, no marker file and no nested folder.
+    The presence of that config.yaml is itself the opt-in.
+
+    $VHOTSEAT_HOME remains as a fallback for setups that cannot put a
+    config.yaml next to the executable. Returns None when not portable.
+    """
+    d = exe_dir if exe_dir is not None else _exe_dir()
+    if d is not None and sys.platform == "win32" and (d / "config.yaml").is_file():
+        return d
+    if p := env.get("VHOTSEAT_HOME"):
+        return Path(p).expanduser()
+    return None
+
+
+def default_path(env=os.environ, exe_dir: Path | None = None) -> Path:
     if p := env.get("VHOTSEAT_CONFIG"):
         return Path(p).expanduser()
     if env.get("XDG_CONFIG_HOME"):
         return Path(env["XDG_CONFIG_HOME"]) / "vhotseat" / "config.yaml"
+    if home := portable_home(env, exe_dir):
+        return home / "config.yaml"
     if sys.platform == "win32":
         return win32.default_config_path(env)  # %APPDATA%\vhotseat\config.yaml
     return Path.home() / ".config" / "vhotseat" / "config.yaml"
 
 
-def state_dir(env=os.environ) -> Path:
+def state_dir(env=os.environ, exe_dir: Path | None = None) -> Path:
+    # Lock, pid files, events.jsonl and telemetry.db all live here.
     if env.get("XDG_STATE_HOME"):
         return Path(env["XDG_STATE_HOME"]) / "vhotseat"
+    if home := portable_home(env, exe_dir):
+        return home / "state"
     if sys.platform == "win32":
         return win32.default_state_dir(env)  # %LOCALAPPDATA%\vhotseat
     return Path.home() / ".local/state" / "vhotseat"
@@ -221,7 +275,7 @@ def parse(text: str) -> dict:
 
 def load(path: Path) -> dict:
     try:
-        return parse(path.read_text())
+        return parse(path.read_text(encoding="utf-8"))
     except OSError as e:
         raise ConfigError(f"{path}: {e.strerror}") from None
     except ConfigError as e:

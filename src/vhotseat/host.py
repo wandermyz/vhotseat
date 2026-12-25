@@ -50,11 +50,11 @@ class Systemd:
             return out
         base = Path("/sys/fs/cgroup") / cgroup.lstrip("/")
         try:
-            for line in (base / "memory.stat").read_text().splitlines():
+            for line in (base / "memory.stat").read_text(encoding="utf-8").splitlines():
                 key, value = line.split()
                 if key in ("anon", "file"):
                     out["ram_mib" if key == "anon" else "file_mib"] = int(value) // 2**20
-            out["swap_mib"] = int((base / "memory.swap.current").read_text()) // 2**20
+            out["swap_mib"] = int((base / "memory.swap.current").read_text(encoding="utf-8")) // 2**20
         except (OSError, ValueError):
             pass
         return out
@@ -107,7 +107,7 @@ class Command:
 
     def _remembered_pid(self) -> int | None:
         try:
-            pid = int(self._pidfile.read_text()) if self._pidfile else None
+            pid = int(self._pidfile.read_text(encoding="utf-8")) if self._pidfile else None
         except (OSError, ValueError):
             return None
         alive = win32.pid_alive(pid) if sys.platform == "win32" else _posix_alive(pid)
@@ -155,7 +155,7 @@ class Command:
             raise SwitchError(f"could not start {self.command[0]}: {e}") from e
         if self._pidfile:
             self._pidfile.parent.mkdir(parents=True, exist_ok=True)
-            self._pidfile.write_text(str(proc.pid))
+            self._pidfile.write_text(str(proc.pid), encoding="utf-8")
 
     def stop(self) -> None:
         """Stop the managed command and its descendants after workloads have drained."""
@@ -211,7 +211,7 @@ def _posix_alive(pid: int) -> bool:
     except OSError:
         return False
     try:  # a zombie child of this process still answers kill(pid, 0)
-        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        return Path(f"/proc/{pid}/stat").read_text(encoding="utf-8").rsplit(")", 1)[1].split()[0] != "Z"
     except (OSError, IndexError):
         return True
 
@@ -231,7 +231,7 @@ def _posix_descendants(pid: int) -> list[int]:
     children: dict[int, list[int]] = {}
     for child in _posix_pids():
         try:
-            stat = Path(f"/proc/{child}/stat").read_text()
+            stat = Path(f"/proc/{child}/stat").read_text(encoding="utf-8")
             children.setdefault(int(stat.rsplit(")", 1)[1].split()[1]), []).append(child)
         except (OSError, ValueError, IndexError):
             pass
@@ -254,7 +254,7 @@ def _posix_terminate_tree(pid: int) -> None:
 
 def _posix_memory_mib(pid: int) -> int | None:
     try:
-        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+        for line in Path(f"/proc/{pid}/status").read_text(encoding="utf-8").splitlines():
             if line.startswith("VmRSS:"):
                 return int(line.split()[1]) // 1024
     except (OSError, ValueError, IndexError):
@@ -281,7 +281,7 @@ def machine_ram() -> dict:
     out = {"total_mib": None, "available_mib": None, "swap_total_mib": None, "swap_used_mib": None}
     try:
         info = {k: int(v.split()[0]) // 1024 for k, v in
-                (line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())}
+                (line.split(":", 1) for line in Path("/proc/meminfo").read_text(encoding="utf-8").splitlines())}
         out.update(total_mib=info["MemTotal"], available_mib=info["MemAvailable"],
                    swap_total_mib=info["SwapTotal"], swap_used_mib=info["SwapTotal"] - info["SwapFree"])
     except (OSError, KeyError, ValueError) as e:

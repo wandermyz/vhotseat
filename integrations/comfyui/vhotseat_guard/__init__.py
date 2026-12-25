@@ -1,4 +1,4 @@
-"""vhotseat_guard: make every ComfyUI job take the GPU through vhotseat first.
+r"""vhotseat_guard: make every ComfyUI job take the GPU through vhotseat first.
 
 ComfyUI and the other workloads vhotseat manages (a local LLM, say) can't hold
 VRAM at the same time. Each of them asks vhotseat before it loads; this is the
@@ -56,8 +56,9 @@ def take_gpu() -> None:
     """Switch the GPU to ComfyUI, or raise GpuBusy with vhotseat's reason."""
     try:
         kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        cmd = [sys.executable, BIN] if BIN.endswith(".py") else [BIN]
         r = subprocess.run(
-            [BIN, "switch", "comfy", "--wait", str(WAIT_S)],
+            [*cmd, "switch", "comfy", "--wait", str(WAIT_S)],
             capture_output=True, text=True, timeout=WAIT_S + 120, **kwargs,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
