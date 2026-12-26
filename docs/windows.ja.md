@@ -46,8 +46,9 @@ ComfyUIのguardノードは `vhotseat` をPATHから探します。見つから�
    "before_load_timeout_s": 90
    ```
 
-4. ComfyUIのguardノードを入れる: `integrations\comfyui\vhotseat_guard` フォルダを
-   ComfyUIの `custom_nodes` の中にコピーして、ComfyUIを再起動する。
+4. ComfyUIのguardノードを入れる: ComfyUI-Managerで「vhotseat guard」を
+   Registryからインストールする。または `integrations\comfyui\vhotseat_guard` フォルダを
+   ComfyUIの `custom_nodes` の中にコピーする。その後ComfyUIを再起動する。
    起動ログに `vhotseat_guard: on` が出れば有効です。
 5. 動作確認:
 

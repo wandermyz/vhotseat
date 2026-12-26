@@ -1,6 +1,6 @@
 [project]
 name = "vhotseat"
-version = "0.1.0"
+version = "0.2.0"
 description = "Take turns on one GPU: hand it between a local LLM (e.g. Strata, driven by an agent like pi), ComfyUI and any other workload, never interrupting running work."
 requires-python = ">=3.10"
 dynamic = ["readme"]

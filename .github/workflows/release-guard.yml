@@ -1,7 +1,8 @@
 # Attaches the ComfyUI guard to each GitHub release, as vhotseat_guard.zip (a
 # fixed name, so releases/latest/download/vhotseat_guard.zip always gets the
 # newest) and vhotseat_guard-<tag>.zip. Each unpacks to a vhotseat_guard/ folder
-# for ComfyUI's custom_nodes/. This is how the docs install the guard.
+# for ComfyUI's custom_nodes/. The docs offer it as the alternative to the
+# ComfyUI Registry (publish-guard.yml).
 name: Attach guard to release
 
 on:

@@ -97,8 +97,12 @@ wraps `execution.PromptExecutor.execute_async`, which ComfyUI's prompt worker
 thread calls once per job, and runs `vhotseat switch comfy --wait 300` first.
 The worker thread may block, so the web server stays responsive.
 
-**Install** it from the latest GitHub release (run again to update), then
-restart ComfyUI:
+**Install** it from the [ComfyUI Registry](https://registry.comfy.org/nodes/vhotseat-guard)
+as `vhotseat-guard` (ComfyUI-Manager, or `comfy node install vhotseat-guard`),
+then restart ComfyUI. It lands in `custom_nodes/vhotseat-guard/`.
+
+Without the Registry, take it from the latest GitHub release (run again to
+update):
 
 ```sh
 curl -fsSL https://github.com/wandermyz/vhotseat/releases/latest/download/vhotseat_guard.zip -o /tmp/vhotseat_guard.zip
@@ -107,7 +111,8 @@ unzip -o /tmp/vhotseat_guard.zip -d ~/ComfyUI/custom_nodes/
 
 Each release carries `vhotseat_guard.zip` and `vhotseat_guard-<version>.zip`;
 both unpack to a `vhotseat_guard/` folder. From a checkout, symlink
-`integrations/comfyui/vhotseat_guard` into `custom_nodes/` instead.
+`integrations/comfyui/vhotseat_guard` into `custom_nodes/` instead. `doctor`
+finds either folder, and warns if both are there.
 
 - **On failure** the job is **not run** and fails visibly: an `execution_error`
   "GPU busy, job not run: <reason>" in the UI and in `/history`.

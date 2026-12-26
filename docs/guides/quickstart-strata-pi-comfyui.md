@@ -136,17 +136,23 @@ admission figures for IQ3_XXS and IQ2_XS. Edit only the two paths if yours
 differ: `workloads.strata.gate.config` (the Strata JSON from step 1) and
 `workloads.comfy.gate.custom_nodes`.
 
-Install the ComfyUI guard, the node that makes every job ask vhotseat first:
+Install the ComfyUI guard, the node that makes every job ask vhotseat first.
+It's on the ComfyUI Registry as `vhotseat-guard`: search for "vhotseat guard"
+in ComfyUI-Manager, or use [comfy-cli](https://github.com/Comfy-Org/comfy-cli):
 
 ```sh
-curl -fsSL https://github.com/wandermyz/vhotseat/releases/latest/download/vhotseat_guard.zip -o /tmp/vhotseat_guard.zip
-unzip -o /tmp/vhotseat_guard.zip -d ~/ComfyUI/custom_nodes/
+comfy --workspace ~/ComfyUI node install vhotseat-guard
+# or from the latest GitHub release:
+#   curl -fsSL https://github.com/wandermyz/vhotseat/releases/latest/download/vhotseat_guard.zip -o /tmp/vhotseat_guard.zip
+#   unzip -o /tmp/vhotseat_guard.zip -d ~/ComfyUI/custom_nodes/
 # or from a checkout of this repo:
 #   ln -s "$PWD/integrations/comfyui/vhotseat_guard" ~/ComfyUI/custom_nodes/
 systemctl --user restart comfyui
 ```
 
-To update the guard later, run the same two lines again.
+Update it the same way you installed it (ComfyUI-Manager, `comfy node update
+vhotseat-guard`, or the same two lines). Use only one of these, so the guard
+isn't installed twice.
 
 **Check:** `journalctl --user -u comfyui -n 50 | grep vhotseat_guard` shows
 `vhotseat_guard: on`.
