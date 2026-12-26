@@ -31,8 +31,8 @@ not a render in progress.
 With this setup, pi drove long-running video workflows unattended, over
 several rounds of render → review → render, overnight.
 
-Status: Linux, NVIDIA. Windows support is experimental: see
-[README-WINDOWS.md](README-WINDOWS.md) (Japanese). MIT licence.
+Status: Linux, NVIDIA. Windows support is experimental (see
+[below](#windows)). MIT licence.
 
 **→ [Quick start for this exact setup](docs/guides/quickstart-strata-pi-comfyui.md)**:
 a step-by-step guide that you, or your coding agent, can follow. Or just
@@ -94,6 +94,22 @@ vhotseat web        # dashboard: RAM and VRAM over time, handovers, events, logs
 
 ![The dashboard on an RTX 5070 Ti: Strata hands the GPU to ComfyUI at 01:04, and a render is running.](https://raw.githubusercontent.com/wandermyz/vhotseat/24999a8e62e3a6342e9af6c3bc70042e77765c60/web-dashboard/desktop.png)
 
+## Windows
+
+Windows 10/11 with an NVIDIA GPU is supported, experimentally. It works the
+same way as on Linux, with these differences:
+
+- No systemd. Each workload gets a start command (`service: {command: [...]}`)
+  and is found by its command line (`vram: {process: ...}`).
+- VRAM per process comes from Windows performance counters, because NVML
+  can't report it under WDDM.
+- An optional portable mode keeps the config and state in one folder.
+
+It has been tested on real hardware with Strata + ComfyUI on a single GPU. See
+[docs/windows.md](docs/windows.md) for setup, and
+[config.example.windows.yaml](config.example.windows.yaml) for an example
+config.
+
 ## Documentation
 
 - [Quick start](docs/guides/quickstart-strata-pi-comfyui.md): Strata + pi +
@@ -111,9 +127,8 @@ vhotseat web        # dashboard: RAM and VRAM over time, handovers, events, logs
 - [After a ComfyUI update](docs/comfyui-updates.md): checking the guard still
   works. [Fixing a VRAM leak](docs/examples/vram-leak-tts-audio-suite.md) in a
   custom node is a worked example.
-- [Windows](README-WINDOWS.md) (Japanese, experimental): command services
-  instead of systemd, and [config.example.windows.yaml](config.example.windows.yaml)
-  for Strata + ComfyUI.
+- [Windows](docs/windows.md) ([日本語](docs/windows.ja.md)): install, config,
+  portable mode, and how it differs from Linux.
 
 ## Development
 
