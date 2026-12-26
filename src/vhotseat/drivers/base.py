@@ -98,12 +98,16 @@ class Workload:
 
     # --- actions ---
 
-    def ensure_running(self, timeout: float = 60.0) -> None:
+    def ensure_running(self, timeout: float = 180.0) -> None:
         """Start its service if it's stopped, and wait until its API answers."""
+        url = self.url + self.health_path
+        # The running service may be the caller's ancestor (e.g. the
+        # ComfyUI guard). An answering API must never be started again.
+        if util.http("GET", url)[0] == 200:
+            return
         if not self.service_active():
             util.log(f"starting {self.service.unit}")
             self.service.start()
-        url = self.url + self.health_path
         util.wait_until(lambda: util.http("GET", url)[0] == 200, timeout, f"{self.label} to answer {url}")
 
     def release(self, wait: float, timeout: float) -> list[str]:

@@ -13,20 +13,33 @@ for the lock can still decide what to do:
   `switch comfy`).
 """
 
-import fcntl
+import sys
 from pathlib import Path
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 from . import util
 
 
 class Held:
-    """The lock, taken. Leaving the `with` block clears the note and releases it."""
+    """The lock, taken. Leaving the `with` block clears the note and releases it.
 
-    def __init__(self, f, holder: str):
+    On Windows the note lives in a sidecar file: a byte-range lock makes the
+    locked bytes unreadable to other processes, so the note can't share the
+    lock file the way it does under flock."""
+
+    def __init__(self, f, holder: str, note_path: Path | None = None):
         self._f = f
+        self._note_path = note_path
         self.mark(holder)
 
     def mark(self, holder: str) -> None:
+        if self._note_path is not None:
+            self._note_path.write_text(holder, encoding="utf-8")
+            return
         self._f.seek(0)
         self._f.truncate()
         self._f.write(holder)
@@ -54,7 +67,7 @@ class GpuLock:
         lock while it's unchanged: one small file read per request, no nvidia-smi,
         no HTTP. Any switch, hold or gate that makes room bumps it."""
         try:
-            return int(self.generation_path.read_text() or 0)
+            return int(self.generation_path.read_text(encoding="utf-8") or 0)
         except (OSError, ValueError):
             return 0
 
@@ -62,7 +75,7 @@ class GpuLock:
         """Called with the lock held, after the GPU changed hands (or might have)."""
         n = self.generation() + 1
         tmp = self.generation_path.with_suffix(".tmp")
-        tmp.write_text(str(n))
+        tmp.write_text(str(n), encoding="utf-8")
         tmp.replace(self.generation_path)
         return n
 
@@ -70,8 +83,9 @@ class GpuLock:
         """What the current holder is doing ("switch comfy", "hold comfy"), or ""
         when the lock is free (releasing it clears the note). A plain read: the
         lock isn't touched."""
+        path = self.path.with_suffix(".holder") if sys.platform == "win32" else self.path
         try:
-            return self.path.read_text().strip()
+            return path.read_text(encoding="utf-8").strip()
         except OSError:
             return ""
 
@@ -79,6 +93,16 @@ class GpuLock:
         """Take the lock if it's free; otherwise return the current holder's note."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         f = open(self.path, "a+")
+        if sys.platform == "win32":
+            # Lock one byte; msvcrt locks are released when the process dies,
+            # like flock. The note goes to the sidecar (see Held).
+            f.seek(0)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                f.close()
+                return self.holder()
+            return Held(f, holder, note_path=self.path.with_suffix(".holder"))
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

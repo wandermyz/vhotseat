@@ -1,4 +1,4 @@
-"""vhotseat_guard: make every ComfyUI job take the GPU through vhotseat first.
+r"""vhotseat_guard: make every ComfyUI job take the GPU through vhotseat first.
 
 ComfyUI and the other workloads vhotseat manages (a local LLM, say) can't hold
 VRAM at the same time. Each of them asks vhotseat before it loads; this is the
@@ -20,6 +20,8 @@ breaking ComfyUI.
 
 Env:
   VHOTSEAT_BIN            default: vhotseat on PATH, else ~/.local/bin/vhotseat
+                          (Windows: %LOCALAPPDATA%\Programs\Python\...\Scripts\vhotseat.exe
+                          is found via PATH; set VHOTSEAT_BIN if it isn't)
   VHOTSEAT_GUARD_WAIT_S   how long to wait for running work elsewhere to finish (default 300)
   VHOTSEAT_GUARD          set to 0 to disable
 """
@@ -29,6 +31,8 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 
 log = logging.getLogger("vhotseat_guard")
 
@@ -36,9 +40,11 @@ NODE_CLASS_MAPPINGS: dict = {}  # no nodes; ComfyUI requires the attribute to lo
 NODE_DISPLAY_NAME_MAPPINGS: dict = {}
 
 WAIT_S = int(os.environ.get("VHOTSEAT_GUARD_WAIT_S", "300"))
-BIN = os.environ.get("VHOTSEAT_BIN") or shutil.which("vhotseat") or os.path.expanduser(
-    "~/.local/bin/vhotseat"
-)
+_bin_file = Path(__file__).with_name("vhotseat-bin.txt")
+_local_bin = _bin_file.read_text(encoding="utf-8").strip() if _bin_file.is_file() else ""
+BIN = (os.environ.get("VHOTSEAT_BIN") or _local_bin or shutil.which("vhotseat")
+       or shutil.which("vhotseat.exe")
+       or os.path.expanduser("~/.local/bin/vhotseat"))
 MARKER = "_vhotseat_guard"
 
 
@@ -49,9 +55,11 @@ class GpuBusy(RuntimeError):
 def take_gpu() -> None:
     """Switch the GPU to ComfyUI, or raise GpuBusy with vhotseat's reason."""
     try:
+        kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        cmd = [sys.executable, BIN] if BIN.endswith(".py") else [BIN]
         r = subprocess.run(
-            [BIN, "switch", "comfy", "--wait", str(WAIT_S)],
-            capture_output=True, text=True, timeout=WAIT_S + 120,
+            [*cmd, "switch", "comfy", "--wait", str(WAIT_S)],
+            capture_output=True, text=True, timeout=WAIT_S + 120, **kwargs,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
         raise GpuBusy(f"vhotseat switch comfy could not run: {e}") from e

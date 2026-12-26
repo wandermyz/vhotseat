@@ -65,6 +65,33 @@ class _Server:
         self.httpd.shutdown()
         self.httpd.server_close()
 
+    def reopen(self):
+        # Same port, fresh server: a stopped service coming back.
+        port = int(self.url.rsplit(":", 1)[1])
+        outer = self
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *a): pass
+            def _body(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(n) if n else b""
+                return json.loads(raw) if raw else None
+            def send_json(self, code, obj):
+                raw = json.dumps(obj).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            def do_GET(self): outer.route(self, "GET", self._url(), None)
+            def do_POST(self): outer.route(self, "POST", self._url(), self._body())
+            def _url(self):
+                u = urlsplit(self.path)
+                return u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        self.httpd.daemon_threads = True
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
 
 class FakeStrata(_Server):
     """/health, /unload?wait=N, /load. `on_load` is its before_load hook: return
@@ -341,6 +368,8 @@ class _FakeService:
     def start(self):
         self.host.starts.append(self.name)
         self.host.active[self.name] = True
+        if cb := self.host.on_start.get(self.name):
+            cb()
 
     def restart(self):
         self.host.restarts.append(self.name)
@@ -362,6 +391,7 @@ class FakeHost:
                     "comfyui": {"ram_mib": 800, "swap_mib": 0, "file_mib": 0}}
         self.available_mib = 50000
         self.on_restart: dict = {}
+        self.on_start: dict = {}
         self.restarts: list[str] = []
         self.starts: list[str] = []
 

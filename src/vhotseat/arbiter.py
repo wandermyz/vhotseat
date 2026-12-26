@@ -186,6 +186,15 @@ class Arbiter:
         done = self._make_room(x, wait, self.release_timeout_s, ensure=True, admit=not resident)
         self.lock.bump()
         if x is None:
+            # Windows command services can have visible console parents.
+            # Once releases have completed, stop their process trees as well.
+            if name == NONE and os.name == "nt":
+                for y in others:
+                    if isinstance(y.service, host.Command) and y.service.is_active():
+                        if reason := y.busy():
+                            raise Busy(reason)
+                        y.service.stop()
+                        done.append(f"stopped {y.label}")
             return done
         x.ensure_running()
         loads = load and x.can_load()
@@ -358,7 +367,9 @@ class Arbiter:
                 util.log(f"could not run {command[0]}: {e}")
                 return 1
             # Pass termination on, so the lock is never released under a running render.
-            for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+                if sig is None:
+                    continue  # Windows has no SIGHUP
                 signal.signal(sig, lambda signum, _frame: proc.send_signal(signum))
             code = proc.wait()
             self.events.record("hold-end", mode=name, exit=code)

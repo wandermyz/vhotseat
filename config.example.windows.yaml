@@ -1,0 +1,70 @@
+# vhotseat Windows用設定例: %APPDATA%\vhotseat\config.yaml にコピーして使う
+# （または環境変数 VHOTSEAT_CONFIG でパスを指定）。
+# 想定: RTX 4060 Ti 16GB / RAM 32GB、Strata（Qwen4）+ ComfyUI（MiniMax H3 / Krea 2）。
+# パスと数値は自分の環境に合わせて書き換えてから `vhotseat doctor` を実行すること。
+#
+# Windowsではsystemdが無いので、service は command: で起動コマンドを指定する。
+# vram: {process: ...} は「GPU上のプロセスをコマンドラインの部分文字列で特定する」
+# 指定で、Windowsでは必須（cgroupが無いため）。
+
+gpu:
+  index: 0
+  backend: auto        # nvml（nvml.dll）→ 失敗したら nvidia-smi
+
+workloads:
+  strata:
+    driver: http
+    label: Strata
+    url: http://127.0.0.1:2335
+    service:
+      # Strataの起動コマンド。普段手で起動しているコマンドをそのまま書く。
+      # 例はプレースホルダ。実際のexe/バッチのパスに置き換えること。
+      command: ["C:\\Strata\\strata.exe", "serve"]
+      cwd: "C:\\Strata"
+      process: strata.exe
+    vram: {process: strata.exe}
+    resident: {get: /health, path: loaded}
+    release:
+      post: /unload?wait={wait}
+      always: true
+      busy_when: [{status: 409}, {path: status, in: [busy]}]
+      ok_when: [{status: 200, path: status, in: [unloaded, not loaded]}]
+    confirm: {vram_at_most: 0}
+    load: {post: /load, timeout: 300}
+    model: {get: /health, path: model}
+    gate:
+      kind: hook       # Strata側の before_load に ["vhotseat", "gate", "strata"] を設定
+      config: "C:\\Strata\\strata.json"
+      timeout: 90
+    admission:
+      # RAM 32GB機向けの初期値。えんぴつv2 Q4のエキスパート+作業メモリを
+      # 実測して調整すること（ロード前後で空きRAMがどれだけ減るか+1.5GiB）。
+      min_available_ram_mib: 24000
+      min_free_vram_mib: 14000
+    allow_restart: true
+
+  comfy:
+    driver: comfyui
+    label: ComfyUI
+    url: http://127.0.0.1:8188
+    service:
+      # ComfyUI portable の例。自分の起動コマンドに置き換えること。
+      command: ["C:\\ComfyUI\\python_embeded\\python.exe", "-s", "ComfyUI\\main.py", "--windows-standalone-build"]
+      cwd: "C:\\ComfyUI"
+      process: main.py
+    vram: {process: main.py}
+    idle_vram_mib: 1500
+    gate:
+      kind: plugin     # vhotseat_guard ノードを custom_nodes に入れる
+      custom_nodes: "C:\\ComfyUI\\ComfyUI\\custom_nodes"
+      timeout: 300
+    allow_restart: true
+
+patches: []
+
+events:
+  keep: 500
+
+telemetry:
+  retention_hours: 24
+  interval_s: 5

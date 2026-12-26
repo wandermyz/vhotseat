@@ -32,7 +32,7 @@ def save(seed=1):
 
 def write(tmp_path, data):
     p = tmp_path / "jobs.json"
-    p.write_text(json.dumps(data))
+    p.write_text(json.dumps(data), encoding="utf-8")
     return str(p)
 
 
@@ -71,7 +71,7 @@ def test_missing_file_exits_2(cr, tmp_path, capsys):
 
 def test_batch_ok(cr, tmp_path, capsys):
     assert cr.main([write(tmp_path, [save(1), save(2)])]) == 0
-    out = capsys.readouterr().out
+    out = capsys.readouterr().out.replace("\\", "/")
     assert "queued 2/2 job(s)" in out
     assert "job 1/2 ok: /comfy/output/" in out and "job 2/2 ok: /comfy/output/" in out
     assert out.rstrip().endswith("2/2 job(s) succeeded, 2 file(s)")
@@ -140,27 +140,27 @@ def test_json_output(cr, tmp_path, capsys):
     assert cr.main([write(tmp_path, save()), "--json"]) == 0
     out = capsys.readouterr().out
     results = json.loads(out[out.index("["):])
-    assert results[0]["status"] == "done" and results[0]["files"][0].startswith("/comfy/output/")
+    assert results[0]["status"] == "done" and results[0]["files"][0].replace("\\", "/").startswith("/comfy/output/")
 
 
 def test_comfy_dir_from_comfyui(cr, tmp_path, capsys):
     """No --comfy-dir: ComfyUI's own model folder says where it lives."""
     cr.fake.models_dir = "/srv/ComfyUI/models/checkpoints"
     assert cr.main([write(tmp_path, save())]) == 0
-    assert "job 1/1 ok: /srv/ComfyUI/output/" in capsys.readouterr().out
+    assert "job 1/1 ok: /srv/ComfyUI/output/" in capsys.readouterr().out.replace("\\", "/")
 
 
 def test_comfy_dir_unknown_gives_relative_paths(cr, tmp_path, capsys):
     cr.fake.models_dir = "/somewhere/else"
     assert cr.main([write(tmp_path, save())]) == 0
-    assert "job 1/1 ok: output/" in capsys.readouterr().out
+    assert "job 1/1 ok: output/" in capsys.readouterr().out.replace("\\", "/")
 
 
 def test_comfy_dir_and_url_flags(cr, tmp_path, capsys, monkeypatch):
     url = cr.fake.url
     monkeypatch.setattr(cr, "COMFY_URL", "http://127.0.0.1:9")
     assert cr.main([write(tmp_path, save()), "--url", url, "--comfy-dir", "/opt/comfy"]) == 0
-    assert "job 1/1 ok: /opt/comfy/output/" in capsys.readouterr().out
+    assert "job 1/1 ok: /opt/comfy/output/" in capsys.readouterr().out.replace("\\", "/")
 
 
 def test_result_survives_lost_history(cr, tmp_path, capsys):
@@ -169,7 +169,7 @@ def test_result_survives_lost_history(cr, tmp_path, capsys):
     reported as cancelled."""
     cr.fake.lose_history = True
     assert cr.main([write(tmp_path, [save(1), save(2)])]) == 0
-    out = capsys.readouterr().out
+    out = capsys.readouterr().out.replace("\\", "/")
     assert "job 1/2 ok: /comfy/output/" in out and "job 2/2 ok: /comfy/output/" in out
     assert "cancelled" not in out
 

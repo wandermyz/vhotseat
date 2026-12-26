@@ -139,7 +139,11 @@ def test_switch_strata_refused_while_comfy_has_jobs(rig):
 
 
 def test_switch_starts_stopped_services(rig):
+    # Stopped means its API is down too; ensure_running rightly skips
+    # starting a service whose API already answers (guard duplicate fix).
     rig.host.active["strata"] = False
+    rig.host.on_start["strata"] = rig.strata.reopen
+    rig.strata.close()
     assert rig.cli("switch", "strata") == 0
     assert rig.host.starts == ["strata"]
 

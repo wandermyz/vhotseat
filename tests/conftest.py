@@ -18,7 +18,7 @@ def fast(monkeypatch):
 
 def example_config(strata_url: str, comfy_url: str) -> dict:
     """config.example.yaml, pointed at the fakes."""
-    raw = config.parse((ROOT / "config.example.yaml").read_text())
+    raw = config.parse((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
     raw["workloads"]["strata"]["url"] = strata_url
     raw["workloads"]["comfy"]["url"] = comfy_url
     return config.validate(raw)
@@ -42,7 +42,7 @@ def rig(tmp_path, monkeypatch):
     r = Rig()
     r.strata, r.comfy, r.host, r.gpu, r.arb, r.cfg = strata, comfy, host, gpu, arb, cfg
     r.state = tmp_path / "state" / "vhotseat"
-    r.events = lambda: [json.loads(x) for x in (r.state / "events.jsonl").read_text().splitlines()] \
+    r.events = lambda: [json.loads(x) for x in (r.state / "events.jsonl").read_text(encoding="utf-8").splitlines()] \
         if (r.state / "events.jsonl").exists() else []
     r.cli = lambda *argv: cli.main(list(argv), arbiter=arb, cfg=cfg)
     yield r
