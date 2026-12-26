@@ -1,6 +1,8 @@
 # vhotseat Windows版
 
-[wandermyz/vhotseat](https://github.com/wandermyz/vhotseat)（MITライセンス）のWindows移植です。
+[English](windows.md) | 日本語
+
+vhotseatのWindows対応（実験的）の説明です。
 ローカルLLM（Strata等）とComfyUIが、1枚のGPUのVRAMとRAMを交代で使うように調停します。
 レンダーをキューしたらLLMをアンロードし、LLMに聞くときはComfyUIを解放します。
 実行中の作業（生成中の回答、レンダー中のジョブ）は中断しません。
@@ -16,7 +18,7 @@
 
 ## インストール
 
-このフォルダで:
+リポジトリのチェックアウトのルートで:
 
 ```powershell
 py -m pip install .
@@ -30,7 +32,7 @@ ComfyUIのguardノードは `vhotseat` をPATHから探します。見つから�
 
 ## 設定
 
-1. `config.example.windows.yaml` を `%APPDATA%\vhotseat\config.yaml` にコピーする
+1. [`config.example.windows.yaml`](../config.example.windows.yaml) を `%APPDATA%\vhotseat\config.yaml` にコピーする
    （エクスプローラのアドレス欄に `%APPDATA%\vhotseat` と入れてフォルダを作る）。
 2. StrataとComfyUIの起動コマンド（`service.command`）、作業フォルダ（`cwd`）、
    プロセス特定文字列（`vram.process`）を自分の環境に書き換える。
@@ -69,7 +71,7 @@ ComfyUIのguardノードは `vhotseat` をPATHから探します。見つから�
   （タスクマネージャと同じ値）で補います。
 - **RAM**: `GlobalMemoryStatusEx` で取得します。`min_available_ram_mib` は
   「空き物理メモリ」と比較されます。RAM 32GB機では設定例の24000から始めて、
-  えんぴつv2 Q4のロード前後の空きRAMの減り具合を見て調整してください。
+  使うモデルのロード前後の空きRAMの減り具合を見て調整してください。
 - **ロック**: `msvcrt.locking` によるバイト範囲ロックです。保持者のメモは
   ロックファイルの隣の `.holder` ファイルに書きます（Windowsではロック中の
   バイトが他プロセスから読めないため）。
@@ -99,7 +101,7 @@ ComfyUIのguardノードは `vhotseat` をPATHから探します。見つから�
   start-strata.bat    Strata起動のみ（ComfyUIは解放しない）
 ```
 
-bat雛形は `portable\` に入っているので、ポータブルフォルダ直下に
+bat雛形は [`portable\`](../portable/) に入っているので、ポータブルフォルダ直下に
 全部コピーしてください。switch/status系は環境変数を一切書かず
 `"%~dp0vhotseat.exe" ...` を呼ぶだけです。start系は起動とVRAM退避の
 分離を守るため直接起動で、退避はguard（ComfyUIジョブ直前）と
@@ -143,8 +145,9 @@ Scriptsフォルダに置くのではなく、ポータブルフォルダ側にe
 
 ## 注意・未検証事項
 
-この移植はLinux上で開発・テストされており、**実機Windowsでの検証はまだです**。
-特に次は実機で確認してください。
+Windows対応は**実験的**で、実機Windowsでの検証は限られた環境
+（1台のGPU、Strata + ComfyUI portable）でしか行われていません。
+特に次は自分の環境で確認してください。
 
 - PDHカウンタによるプロセス別VRAMが実際に値を持つか（`vhotseat status` の
   内訳が0のままなら、解放確認が甘くなります。その場合は
@@ -155,10 +158,8 @@ Scriptsフォルダに置くのではなく、ポータブルフォルダ側にe
 - 再起動（プロセスツリー終了）がComfyUI/Strataを確実に落とせるか。
   落ちないプロセスがある場合は `process` の文字列をより具体的にしてください。
 
-Linux版のテストスイートは移植後も同じ結果です（151 passed / 3 failed。
-3件は移植前からこの開発環境で失敗するもので、回帰ではありません）。
-Windows分岐のモックテストは `tests/test_windows_port.py` にあります。
+Windows分岐のモックテストは [`tests/test_windows_port.py`](../tests/test_windows_port.py) にあります。
 
 ## ライセンス
 
-MIT（upstreamの `LICENSE` をそのまま同梱）。原作者: wandermyz。
+MIT。[LICENSE](../LICENSE) を参照。
