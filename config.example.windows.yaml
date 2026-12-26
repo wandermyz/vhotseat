@@ -1,15 +1,15 @@
-# vhotseat Windows用設定例: %APPDATA%\vhotseat\config.yaml にコピーして使う
-# （または環境変数 VHOTSEAT_CONFIG でパスを指定）。
-# 想定: RTX 4060 Ti 16GB / RAM 32GB、Strata（Qwen4）+ ComfyUI（MiniMax H3 / Krea 2）。
-# パスと数値は自分の環境に合わせて書き換えてから `vhotseat doctor` を実行すること。
+# vhotseat example config for Windows. Copy it to %APPDATA%\vhotseat\config.yaml,
+# or point VHOTSEAT_CONFIG at it. See docs/windows.md.
+# Written for: RTX 4060 Ti 16 GB / 32 GB RAM, Strata (Qwen4) + ComfyUI portable.
+# Change the paths and numbers to match your machine, then run `vhotseat doctor`.
 #
-# Windowsではsystemdが無いので、service は command: で起動コマンドを指定する。
-# vram: {process: ...} は「GPU上のプロセスをコマンドラインの部分文字列で特定する」
-# 指定で、Windowsでは必須（cgroupが無いため）。
+# Windows has no systemd, so each `service:` is a start command (`command:`).
+# `vram: {process: ...}` finds a workload's GPU processes by a substring of
+# their command line. It's required on Windows, which has no cgroups.
 
 gpu:
   index: 0
-  backend: auto        # nvml（nvml.dll）→ 失敗したら nvidia-smi
+  backend: auto        # nvml (nvml.dll), falling back to nvidia-smi
 
 workloads:
   strata:
@@ -17,8 +17,8 @@ workloads:
     label: Strata
     url: http://127.0.0.1:2335
     service:
-      # Strataの起動コマンド。普段手で起動しているコマンドをそのまま書く。
-      # 例はプレースホルダ。実際のexe/バッチのパスに置き換えること。
+      # Strata's start command: the one you use to start it by hand.
+      # These paths are placeholders; use your real exe or batch file.
       command: ["C:\\Strata\\strata.exe", "serve"]
       cwd: "C:\\Strata"
       process: strata.exe
@@ -33,12 +33,12 @@ workloads:
     load: {post: /load, timeout: 300}
     model: {get: /health, path: model}
     gate:
-      kind: hook       # Strata側の before_load に ["vhotseat", "gate", "strata"] を設定
+      kind: hook       # set Strata's before_load to ["vhotseat", "gate", "strata"]
       config: "C:\\Strata\\strata.json"
       timeout: 90
     admission:
-      # RAM 32GB機向けの初期値。えんぴつv2 Q4のエキスパート+作業メモリを
-      # 実測して調整すること（ロード前後で空きRAMがどれだけ減るか+1.5GiB）。
+      # A starting point for a 32 GB machine. Measure how much available RAM
+      # drops when your model loads, add 1.5 GiB, and use that.
       min_available_ram_mib: 24000
       min_free_vram_mib: 14000
     allow_restart: true
@@ -48,14 +48,14 @@ workloads:
     label: ComfyUI
     url: http://127.0.0.1:8188
     service:
-      # ComfyUI portable の例。自分の起動コマンドに置き換えること。
+      # ComfyUI portable as an example; replace it with your own start command.
       command: ["C:\\ComfyUI\\python_embeded\\python.exe", "-s", "ComfyUI\\main.py", "--windows-standalone-build"]
       cwd: "C:\\ComfyUI"
       process: main.py
     vram: {process: main.py}
     idle_vram_mib: 1500
     gate:
-      kind: plugin     # vhotseat_guard ノードを custom_nodes に入れる
+      kind: plugin     # install the vhotseat_guard node into custom_nodes
       custom_nodes: "C:\\ComfyUI\\ComfyUI\\custom_nodes"
       timeout: 300
     allow_restart: true
