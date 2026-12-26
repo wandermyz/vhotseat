@@ -287,6 +287,20 @@ def test_doctor_checks_gates(vh, tmp_path):
     assert any(s == "fail" and "guard node not installed" in d for s, c, d in found)
 
 
+def test_doctor_finds_guard_from_registry(vh, tmp_path):
+    """The ComfyUI Registry installs it as custom_nodes/vhotseat-guard."""
+    nodes = tmp_path / "custom_nodes"
+    (nodes / "vhotseat-guard").mkdir(parents=True)
+    (nodes / "vhotseat-guard/__init__.py").write_text("", encoding="utf-8")
+    vh.arb.workloads["comfy"].gate["custom_nodes"] = str(nodes)
+    status, detail = {c: (s, d) for s, c, d in doctor.checks(vh.arb, vh.cfg)}["comfy: gate"]
+    assert status == "ok" and "vhotseat-guard" in detail
+    (nodes / "vhotseat_guard").mkdir()
+    (nodes / "vhotseat_guard/__init__.py").write_text("", encoding="utf-8")
+    status, detail = {c: (s, d) for s, c, d in doctor.checks(vh.arb, vh.cfg)}["comfy: gate"]
+    assert status == "warn" and "installed twice" in detail
+
+
 # --- admission per model -------------------------------------------------------------
 
 

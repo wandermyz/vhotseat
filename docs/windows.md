@@ -49,9 +49,10 @@ guard node looks for `vhotseat` on PATH. If it can't find it there, set
    "before_load_timeout_s": 90
    ```
 
-4. Install the ComfyUI guard node: copy the
+4. Install the ComfyUI guard node: in ComfyUI-Manager, install
+   "vhotseat guard" from the Registry. Or copy the
    `integrations\comfyui\vhotseat_guard` folder into ComfyUI's `custom_nodes`
-   folder and restart ComfyUI. If ComfyUI's startup log shows
+   folder. Then restart ComfyUI. If ComfyUI's startup log shows
    `vhotseat_guard: on`, the guard is active.
 5. Check that it works:
 

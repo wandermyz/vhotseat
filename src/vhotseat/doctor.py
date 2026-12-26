@@ -55,10 +55,15 @@ def _gate_plugin(w, gate: dict) -> list:
     nodes = gate.get("custom_nodes")
     if not nodes:
         return [(WARN, f"{w.name}: gate", "no gate.custom_nodes set, so the guard can't be checked")]
-    guard = Path(nodes).expanduser() / "vhotseat_guard"
-    if not (guard / "__init__.py").exists():
+    # vhotseat-guard: from the ComfyUI Registry; vhotseat_guard: the release zip or a symlink.
+    found = [g for g in (Path(nodes).expanduser() / d for d in ("vhotseat-guard", "vhotseat_guard"))
+             if (g / "__init__.py").exists()]
+    if not found:
         return [(FAIL, f"{w.name}: gate", f"guard node not installed in {nodes}: jobs aren't guarded")]
-    return [(OK, f"{w.name}: gate", f"guard node installed ({guard.resolve()})")]
+    if len(found) > 1:
+        return [(WARN, f"{w.name}: gate", f"guard node installed twice ({', '.join(str(g) for g in found)}): "
+                 "remove one")]
+    return [(OK, f"{w.name}: gate", f"guard node installed ({found[0].resolve()})")]
 
 
 def _gate_proxy(w, gate: dict) -> list:
