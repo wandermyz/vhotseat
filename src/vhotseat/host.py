@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 
 from . import win32
-
 from .errors import SwitchError
 
 NO_MEMORY = {"ram_mib": None, "swap_mib": None, "file_mib": None}

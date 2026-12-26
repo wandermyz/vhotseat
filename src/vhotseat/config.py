@@ -17,10 +17,10 @@ import shutil
 import sys
 from pathlib import Path
 
+from . import win32
 from .drivers.base import Context, Workload
 from .drivers.comfyui import ComfyUI
 from .drivers.http import HttpWorkload
-from . import win32
 from .host import service
 
 

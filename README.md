@@ -1,11 +1,5 @@
 # vhotseat
 
-> **Windows port:** this tree is a Windows port of
-> [wandermyz/vhotseat](https://github.com/wandermyz/vhotseat) (MIT).
-> See [README-WINDOWS.md](README-WINDOWS.md) for the Japanese quickstart
-> and `config.example.windows.yaml` for a Strata + ComfyUI sample config.
-> Linux behavior is unchanged.
-
 [![CI](https://github.com/wandermyz/vhotseat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wandermyz/vhotseat/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/wandermyz/vhotseat?sort=semver)](https://github.com/wandermyz/vhotseat/releases/latest)
 
@@ -37,7 +31,8 @@ not a render in progress.
 With this setup, pi drove long-running video workflows unattended, over
 several rounds of render → review → render, overnight.
 
-Status: Linux, NVIDIA. Windows is designed for and planned. MIT licence.
+Status: Linux, NVIDIA. Windows support is experimental: see
+[README-WINDOWS.md](README-WINDOWS.md) (Japanese). MIT licence.
 
 **→ [Quick start for this exact setup](docs/guides/quickstart-strata-pi-comfyui.md)**:
 a step-by-step guide that you, or your coding agent, can follow. Or just
@@ -116,6 +111,9 @@ vhotseat web        # dashboard: RAM and VRAM over time, handovers, events, logs
 - [After a ComfyUI update](docs/comfyui-updates.md): checking the guard still
   works. [Fixing a VRAM leak](docs/examples/vram-leak-tts-audio-suite.md) in a
   custom node is a worked example.
+- [Windows](README-WINDOWS.md) (Japanese, experimental): command services
+  instead of systemd, and [config.example.windows.yaml](config.example.windows.yaml)
+  for Strata + ComfyUI.
 
 ## Development
 
